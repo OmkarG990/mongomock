@@ -7678,6 +7678,21 @@ class CollectionAPITest(TestCase):
 
         self.assertEqual([[70], []], lookup({'$eq': ['$task_id', '$$local_task_id']}))
         self.assertEqual([[], []], lookup({'$eq': ['$$local_task_id', None]}))
+        converted = self.db.events.aggregate([
+            {
+                '$lookup': {
+                    'from': 'tasks',
+                    'as': 'task',
+                    'let': {'local_task_id': '$trigger.task_id'},
+                    'pipeline': [
+                        {'$match': {'_id': 70}},
+                        {'$project': {'_id': 0, 'v': {'$convert': {'input': '$$local_task_id', 'to': 'int', 'onNull': 0}}}},
+                    ],
+                }
+            },
+            {'$sort': {'_id': 1}},
+        ])
+        self.assertEqual([[{'v': 7}], [{'v': 0}]], [doc['task'] for doc in converted])
 
     def test__aggregate_convert(self):
         self.db.items.insert_one(

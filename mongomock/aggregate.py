@@ -1061,7 +1061,7 @@ class _Parser:
                 parsed = self.parse(values['input'])
             except KeyError:
                 parsed = None
-            if parsed is None:
+            if parsed is None or parsed is NOTHING:
                 return self.parse(values['onNull']) if 'onNull' in values else None
             target = self.parse(values['to'])
             target = _CONVERT_TYPE_NAMES.get(target, target)

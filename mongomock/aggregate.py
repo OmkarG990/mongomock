@@ -179,44 +179,13 @@ type_convertion_operators = [
 ]
 
 
-def _convert_to_int(value):
-    if decimal_support and isinstance(value, decimal128.Decimal128):
-        return int(value.to_decimal())
-    if isinstance(value, str):
-        return int(value.strip())
-    return int(value)
-
-
-def _convert_to_double(value):
-    if decimal_support and isinstance(value, decimal128.Decimal128):
-        return float(value.to_decimal())
-    return float(value)
-
-
-def _convert_to_string(value):
-    if isinstance(value, bool):
-        return str(value).lower()
-    if isinstance(value, datetime.datetime):
-        return value.isoformat()[:-3] + 'Z'
-    return str(value)
-
-
-def _convert_to_object_id(value):
-    if isinstance(value, helpers.ObjectId):
-        return value
-    if isinstance(value, str):
-        return helpers.ObjectId(value)
-    raise TypeError(f'Unsupported conversion from {type(value).__name__} to objectId in $convert')
-
-
-_CONVERT_FUNCTIONS = {
-    'int': _convert_to_int,
-    'long': _convert_to_int,
-    'double': _convert_to_double,
-    'string': _convert_to_string,
-    'objectId': _convert_to_object_id,
+_CONVERT_OPERATORS = {
+    'int': '$toInt',
+    'long': '$toLong',
+    'string': '$toString',
+    'objectId': '$toObjectId',
 }
-_CONVERT_TYPE_NAMES = {1: 'double', 2: 'string', 7: 'objectId', 16: 'int', 18: 'long'}
+_CONVERT_TYPE_NAMES = {2: 'string', 7: 'objectId', 16: 'int', 18: 'long'}
 
 type_operators = [
     '$isNumber',
@@ -1096,13 +1065,13 @@ class _Parser:
                 return self.parse(values['onNull']) if 'onNull' in values else None
             target = self.parse(values['to'])
             target = _CONVERT_TYPE_NAMES.get(target, target)
-            if target not in _CONVERT_FUNCTIONS:
+            if target not in _CONVERT_OPERATORS:
                 raise NotImplementedError(
                     f"$convert to '{target}' is currently not implemented in Mongomock."
                 )
             try:
-                return _CONVERT_FUNCTIONS[target](parsed)
-            except (ValueError, TypeError, ArithmeticError, InvalidId) as err:
+                return self._handle_type_convertion_operator(_CONVERT_OPERATORS[target], values['input'])
+            except (ValueError, TypeError, ArithmeticError, InvalidId, OperationFailure) as err:
                 if 'onError' in values:
                     return self.parse(values['onError'])
                 raise OperationFailure(
@@ -1365,7 +1334,7 @@ def _handle_lookup_stage(in_collection, database, options, user_vars):
                     try:
                         doc_user_vars[var] = _parse_expression(expr, doc, user_vars=user_vars)
                     except KeyError:
-                        doc_user_vars[var] = None
+                        doc_user_vars[var] = NOTHING
             else:
                 doc_user_vars = user_vars
 

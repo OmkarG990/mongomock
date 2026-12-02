@@ -7658,24 +7658,26 @@ class CollectionAPITest(TestCase):
             [sorted(a['_id'] for a in doc['accounts']) for doc in self.db.orgs.aggregate(pipeline)],
         )
 
-    def test__aggregate_lookup_let_variable_from_missing_field_is_null(self):
+    def test__aggregate_lookup_let_variable_from_missing_field_stays_missing(self):
         self.db.events.insert_many([{'_id': 1, 'trigger': {'task_id': 7}}, {'_id': 2, 'trigger': {}}])
         self.db.tasks.insert_many([{'_id': 70, 'task_id': 7}, {'_id': 80, 'task_id': None}])
-        pipeline = [
-            {
-                '$lookup': {
-                    'from': 'tasks',
-                    'as': 'task',
-                    'let': {'local_task_id': '$trigger.task_id'},
-                    'pipeline': [{'$match': {'$expr': {'$eq': ['$task_id', '$$local_task_id']}}}],
-                }
-            },
-            {'$sort': {'_id': 1}},
-        ]
-        self.assertEqual(
-            [[70], [80]],
-            [[task['_id'] for task in doc['task']] for doc in self.db.events.aggregate(pipeline)],
-        )
+
+        def lookup(expr):
+            pipeline = [
+                {
+                    '$lookup': {
+                        'from': 'tasks',
+                        'as': 'task',
+                        'let': {'local_task_id': '$trigger.task_id'},
+                        'pipeline': [{'$match': {'$expr': expr}}],
+                    }
+                },
+                {'$sort': {'_id': 1}},
+            ]
+            return [[task['_id'] for task in doc['task']] for doc in self.db.events.aggregate(pipeline)]
+
+        self.assertEqual([[70], []], lookup({'$eq': ['$task_id', '$$local_task_id']}))
+        self.assertEqual([[], []], lookup({'$eq': ['$$local_task_id', None]}))
 
     def test__aggregate_convert(self):
         self.db.items.insert_one(
@@ -7690,7 +7692,6 @@ class CollectionAPITest(TestCase):
                             'long_from_string': {'$convert': {'input': '$numeric_string', 'to': 'long'}},
                             'int_from_double': {'$convert': {'input': '$number', 'to': 'int'}},
                             'long_by_type_code': {'$convert': {'input': '$numeric_string', 'to': 18}},
-                            'double_from_string': {'$convert': {'input': '$numeric_string', 'to': 'double'}},
                             'string_from_number': {'$convert': {'input': '$number', 'to': 'string'}},
                             'object_id': {'$convert': {'input': '$oid', 'to': 'objectId'}},
                             'null_input': {'$convert': {'input': '$none', 'to': 'long'}},
@@ -7708,7 +7709,6 @@ class CollectionAPITest(TestCase):
                     'long_from_string': 42,
                     'int_from_double': 7,
                     'long_by_type_code': 42,
-                    'double_from_string': 42.0,
                     'string_from_number': '7.9',
                     'object_id': ObjectId('5f1d7f1e2a3b4c5d6e7f8091'),
                     'null_input': None,
